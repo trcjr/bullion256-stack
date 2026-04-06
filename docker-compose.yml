@@ -1,0 +1,72 @@
+services:
+  bullion256:
+    platform: linux/amd64
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        BULLION256_REPO_URL: "https://github.com/Bullion256/bullion256.git"
+        BULLION256_REF: "v1.0.1-linux-wallet"
+        BULLION256_COMMIT: "c39f1fed7422192b6eed7f72a0310e0734477d6e"
+        MAKE_JOBS: "${MAKE_JOBS:-4}"
+    container_name: bullion256d
+    restart: unless-stopped
+
+    environment:
+      BULLION256_DATA_DIR: "/home/bitcoin/.bitcoin"
+      BULLION256_CONF: "/home/bitcoin/.bitcoin/bitcoin.conf"
+
+      BULLION256_RPC_USER: "${BULLION256_RPC_USER}"
+      BULLION256_RPC_PASSWORD: "${BULLION256_RPC_PASSWORD}"
+
+      # Bullion256 mainnet defaults
+      BULLION256_P2P_PORT: "${BULLION256_P2P_PORT:-8368}"
+      BULLION256_RPC_PORT: "${BULLION256_RPC_PORT:-8332}"
+
+      # Keep RPC internal to Docker unless you intentionally publish it
+      BULLION256_RPC_BIND: "${BULLION256_RPC_BIND:-0.0.0.0}"
+      BULLION256_RPC_ALLOW_IP: "${BULLION256_RPC_ALLOW_IP:-0.0.0.0/0}"
+
+      # Optional extras
+      BULLION256_TXINDEX: "${BULLION256_TXINDEX:-1}"
+      BULLION256_PRUNE: "${BULLION256_PRUNE:-0}"
+      BULLION256_MAXCONNECTIONS: "${BULLION256_MAXCONNECTIONS:-64}"
+      BULLION256_BOOTSTRAP_NODES: "${BULLION256_BOOTSTRAP_NODES:-seed.bullion256.org:8368}"
+      BULLION256_EXTRA_ARGS: "${BULLION256_EXTRA_ARGS:-}"
+
+    ports:
+      - "${BULLION256_P2P_PORT:-8368}:${BULLION256_P2P_PORT:-8368}"
+      # Intentionally commented out so RPC stays private to the compose network.
+      # Uncomment only if you really want host access:
+      # - "${BULLION256_RPC_PORT:-8332}:${BULLION256_RPC_PORT:-8332}"
+
+
+    expose:
+      - "${BULLION256_P2P_PORT:-8368}"
+      - "${BULLION256_RPC_PORT:-8332}"
+
+    volumes:
+      - ./dot-bullion256:/home/bitcoin/.bitcoin
+
+    networks:
+      - bullion256_net
+
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "curl -fsS --user \"$${BULLION256_RPC_USER}:$${BULLION256_RPC_PASSWORD}\" --data-binary '{\"jsonrpc\":\"1.0\",\"id\":\"health\",\"method\":\"getblockchaininfo\",\"params\":[]}' -H 'content-type: text/plain;' http://127.0.0.1:$${BULLION256_RPC_PORT}/ >/dev/null"
+        ]
+      interval: 30s
+      timeout: 10s
+      retries: 20
+      start_period: 120s
+
+networks:
+  bullion256_net:
+    driver: bridge
+    enable_ipv6: true
+    ipam:
+      config:
+        - subnet: "172.31.146.0/24"
+        - subnet: "fd42:6e91:4c2f::/80"
